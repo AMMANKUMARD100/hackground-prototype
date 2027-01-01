@@ -86,3 +86,39 @@ flowchart TD
 | **AgentDojo + own invoices** | Public prompt-injection attacks plus local invoice cases |
 
 > **Security invariant (Slide 7):** Only the gate/executor holds tool credentials. If the gate or database is down, risky tools are disabled (fail closed). If call arguments change after approval (`args_hash` mismatch), the gate pauses and asks again.
+
+---
+
+## 4. Proposed Agent-Wide Suspension Lifecycle (`AgentGate_suspend`)
+
+> **Design Extension Only — Not Implemented:** This section explains the proposed containment lifecycle illustrated in Screens 04 and 05 of `prototype/index.html`.
+
+Ordinary approval prompts only handle one action at a time (*action-level blocking*). `AgentGate_suspend` extends the proposed design with *agent-level suspension* and *human-controlled reinstatement*:
+
+```mermaid
+stateDiagram-v2
+    [*] --> ACTIVE
+    ACTIVE --> PAUSED: Dangerous action proposed & violation detected
+    PAUSED --> APPROVED_ONCE: Human selects Approve once (bound to args_hash)
+    APPROVED_ONCE --> ACTIVE: Single unchanged call handled; no standing permission
+    PAUSED --> SUSPENDED: Human selects Block / severe violation
+    SUSPENDED --> SUSPENDED: Subsequent tool calls rejected at gate
+    SUSPENDED --> REVIEW: Human administrator inspects incident & audit log
+    REVIEW --> ACTIVE: Explicit human reinstatement only
+```
+
+| Containment Layer | Scope | Proposed Behavior |
+| --- | --- | --- |
+| **Action-level block** | Single proposed call | Halts only that specific call; agent remains `ACTIVE` |
+| **Agent-level suspension** | Entire agent identity (e.g. `agent-finance-01`) | Transitions agent to `SUSPENDED`; subsequent tool calls are rejected at the gate |
+| **Human-controlled reinstatement** | `SUSPENDED → ACTIVE` transition | Requires explicit administrator review and approval; the agent cannot self-resume |
+
+### Credential & Tool-Access Boundary Requirement
+
+An agent cannot be securely contained by a UI badge or prompt instruction alone. In the **proposed** architecture, containment holds **only if**:
+
+1. **Exclusive credential custody:** Only the gate/executor holds payment, email, or external API credentials — never the agent runtime.
+2. **Mandatory interception path:** All tool invocations route through the gate with no direct bypass.
+3. **Fail-closed behavior:** If the gate, policy store, or suspension state cannot be verified, risky tools remain disabled.
+
+None of these controls are implemented in this pre-selection static prototype.
